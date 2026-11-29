@@ -42,8 +42,9 @@ EXPOSE 8080
 
 # Docker (y despues Swarm) sabe si el servicio esta sano, no solo si el proceso corre: el update_config
 # del stack espera a que el contenedor nuevo este healthy antes de bajar el viejo. curl ya viene en la
-# imagen base. El start-period le da tiempo a Spring a arrancar
-HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=3 \
+# imagen base. 120s de start-period: medido en la VM de dev, desde que arranca el contenedor hasta
+# que Tomcat responde pasan ~32s. Con 40s Swarm lo mataba antes de que terminara de arrancar
+HEALTHCHECK --interval=10s --timeout=3s --start-period=120s --retries=3 \
     CMD curl -fsS http://localhost:8080/actuator/health/liveness || exit 1
 
 # sin esto la JVM usa solo el 25% de la memoria del contenedor. 60 y no 75: el agente, el
