@@ -21,7 +21,7 @@ Los cuatro primeros son `POST` con cuerpo JSON, y en los cuatro los campos `lang
 | `/executions` | `inputs` | Lo ejecuta y devuelve lo que imprimió (US8, US16) |
 | `/lintings` | `rules` | Devuelve las reglas de estilo que no cumple (US5, US14, US15) |
 | `/formattings` | `rules` | Devuelve el snippet formateado (US11, US12, US13) |
-| `GET /rules?type=` | — | El catálogo de reglas disponibles, para que la UI arme la pantalla de configuración. `type` es `FORMATTING` o `LINTING` |
+| `GET /rules?type=` | — | El catálogo de reglas disponibles, para que la UI arme la pantalla de configuración. `type` es `FORMAT` o `LINT`, sin importar mayúsculas |
 
 Las `rules` usan las mismas claves que los archivos de config de PrintScript. Si no vienen,
 el linter corre sus reglas predeterminadas y el formatter no aplica ninguna.
@@ -57,6 +57,10 @@ llama puede distinguir *"el snippet está mal"* de *"el servicio no anda"*.
 | `200` | El pedido es válido, aunque el snippet esté mal | la respuesta del endpoint |
 | `400` | La versión del lenguaje no existe | `{"error": "Unsupported PrintScript version: 9.9"}` |
 | `400` | El lenguaje no está soportado | `{"error": "Unsupported language: python"}` |
+| `400` | Una regla de `rules` tiene un valor fuera de rango o no permitido | `{"error": "line-breaks-after-println must be 0..2, was 7"}` |
+| `400` | Dos reglas de `rules` se contradicen | `{"error": "if-brace-same-line and if-brace-below-line cannot both be true"}` |
+| `400` | `GET /rules` con un `type` que no es `FORMAT` ni `LINT` | `{"error": "Tipo de regla inválido: 'FORMATTING'"}` |
+| `400` | `GET /rules` sin `type` | el body de error por defecto de Spring (`timestamp`, `status`, `error`, `path`), no `{"error": ...}` |
 
 Lenguaje soportado: `printscript`. Versiones soportadas: `1.0` y `1.1`.
 
@@ -90,9 +94,15 @@ hubiera más de una réplica, cada mensaje lo procese una sola de ellas, y que u
 a medias porque se cayó el worker pueda reclamarlo otro. Un mensaje que falla repetidamente
 termina en su DLQ en vez de reintentarse para siempre.
 
-Los workers se pueden apagar con `REDIS_ENABLED=false`, que es lo que hacen los tests.
+Los workers se pueden apagar con `REDIS_ENABLED=false`. Los tests los apagan con el perfil
+`test`: `application-test.properties` pone `app.redis.enabled=false`, que es la propiedad que
+lee esa variable, y además `management.health.redis.enabled=false`.
 
 ## Correrlo
+
+Gradle baja `org.printscript:runner` de GitHub Packages, así que tanto `bootRun` como `check`
+necesitan credenciales: las variables `GITHUB_ACTOR` y `GITHUB_TOKEN` (un token con
+`read:packages`), o las propiedades `github.user` y `github.token` en tu `gradle.properties`.
 
 ```bash
 ./gradlew bootRun
@@ -107,6 +117,11 @@ Necesita un Redis para los workers. Si no tenés uno a mano, levantalo sin ellos
 REDIS_ENABLED=false ./gradlew bootRun
 ```
 
+`REDIS_ENABLED=false` solo apaga los workers: el chequeo de salud de Redis sigue activo. Sin
+un Redis alcanzable, `/actuator/health` responde **`503`** con `"status": "DOWN"`, aunque el
+servicio atienda bien. En ese caso mirá `GET /actuator/health/liveness`, que responde `200` si
+la JVM está viva sin mirar Redis. Es el mismo endpoint que usa el `HEALTHCHECK` de la imagen.
+
 ### Variables de entorno
 
 | Variable | Default | Para qué |
@@ -116,6 +131,10 @@ REDIS_ENABLED=false ./gradlew bootRun
 | `REDIS_ENABLED` | `true` | en `false` no arranca los workers |
 | `NEW_RELIC_LICENSE_KEY` | — | sin esto el agente se apaga solo y loguea un error |
 | `NEW_RELIC_APP_NAME` | — | con qué nombre reporta. En el stack es `printscript-service-<ambiente>` |
+| `NEW_RELIC_AGENT_ENABLED` | `true` | en `false` el agente no arranca. El compose lo usa así, porque en local no hay license key |
+
+Las `NEW_RELIC_*` solo importan en el contenedor: el agente se engancha con `-javaagent` en el
+`ENTRYPOINT` de la imagen, y `./gradlew bootRun` corre sin él.
 
 ## Checks
 
@@ -173,8 +192,10 @@ docker pull ghcr.io/ingsis-printscript-grupo3/printscript-service:dev
 
 El `docker-compose.yml` vive en el repo
 [snippet-service](https://github.com/Ingsis-printscript-grupo3/snippet-service) y levanta
-los tres servicios juntos. Este **no necesita base de datos**, y es el único de los tres
-cuyo build necesita credenciales.
+nuestros tres servicios juntos con lo que necesitan: las bases de `snippet-service` y de
+`permission-service`, Redis para la cola, y el `asset-service` de la cátedra con Azurite como
+almacenamiento. Este **no necesita base de datos**, y de los tres es el único cuyo build
+necesita credenciales.
 
 Escucha en el `8080`, el puerto por defecto de Spring. El compose lo publica en el `8082`
 del host para que los tres servicios no se peleen por el mismo puerto afuera: el `8080` ya
