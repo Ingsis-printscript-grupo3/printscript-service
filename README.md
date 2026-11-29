@@ -94,15 +94,19 @@ hubiera más de una réplica, cada mensaje lo procese una sola de ellas, y que u
 a medias porque se cayó el worker pueda reclamarlo otro. Un mensaje que falla repetidamente
 termina en su DLQ en vez de reintentarse para siempre.
 
-Los workers se pueden apagar con `REDIS_ENABLED=false`. Los tests los apagan con el perfil
+Los workers se pueden apagar con `REDIS_ENABLED=false`. En los tests eso lo hace el perfil
 `test`: `application-test.properties` pone `app.redis.enabled=false`, que es la propiedad que
-lee esa variable, y además `management.health.redis.enabled=false`.
+lee esa variable, y además `management.health.redis.enabled=false`. Hoy solo lo usan
+`HealthTest` y `PrintscriptServiceApplicationTests`. Los tests de los controllers que levantan
+el contexto entero arrancan los workers contra el Redis que haya en `localhost:6379`, y si no
+hay ninguno solo loguean warnings.
 
 ## Correrlo
 
 Gradle baja `org.printscript:runner` de GitHub Packages, así que tanto `bootRun` como `check`
 necesitan credenciales: las variables `GITHUB_ACTOR` y `GITHUB_TOKEN` (un token con
-`read:packages`), o las propiedades `github.user` y `github.token` en tu `gradle.properties`.
+`read:packages`), o las propiedades `github.user` y `github.token` en `~/.gradle/gradle.properties` (el de tu
+usuario, no uno del proyecto, así el token no termina en el repo).
 
 ```bash
 ./gradlew bootRun
