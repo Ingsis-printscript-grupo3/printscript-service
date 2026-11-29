@@ -12,8 +12,8 @@ el repo [printscript](https://github.com/Ingsis-printscript-grupo3/printscript).
 
 ## Endpoints
 
-Todos son `POST` con cuerpo JSON. Los campos `language`, `version` y `content` son
-obligatorios en los cuatro.
+Los cuatro primeros son `POST` con cuerpo JSON, y en los cuatro los campos `language`,
+`version` y `content` son obligatorios.
 
 | Path | Campos extra | Qué hace |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ obligatorios en los cuatro.
 | `/executions` | `inputs` | Lo ejecuta y devuelve lo que imprimió (US8, US16) |
 | `/lintings` | `rules` | Devuelve las reglas de estilo que no cumple (US5, US14, US15) |
 | `/formattings` | `rules` | Devuelve el snippet formateado (US11, US12, US13) |
+| `GET /rules?type=` | — | El catálogo de reglas disponibles, para que la UI arme la pantalla de configuración. `type` es `FORMATTING` o `LINTING` |
 
 Las `rules` usan las mismas claves que los archivos de config de PrintScript. Si no vienen,
 el linter corre sus reglas predeterminadas y el formatter no aplica ninguna.
@@ -65,8 +66,31 @@ La cátedra las deja para más adelante, y hoy el servicio no las resuelve:
 
 - **US9 y US10**: `/executions` recibe todos los inputs juntos y devuelve los outputs al
   final. No muestra el output a medida que se evalúa ni pide los inputs de a uno.
-- **US12 y US15**: formatear o lintear todos los snippets sin hacer esperar al
-  administrador necesita una cola con un worker, no un request HTTP.
+
+(US12 y US15, formatear o lintear todos los snippets de un usuario, ya están resueltas con los
+workers de Redis que se describen abajo.)
+
+## La cola de Redis
+
+Además de responder por HTTP, el servicio corre **workers** que consumen pedidos de Redis
+Streams. Es lo que permite que un administrador cambie sus reglas de formato o de lint y que los
+snippets se reprocesen **sin que nadie espere** la respuesta de un request (US12 y US15).
+
+| Cola de pedidos | Cola de resultados | DLQ |
+| --- | --- | --- |
+| `lint-requests` | `lint-results` | `lint-requests-dlq` |
+| `format-requests` | `format-results` | `format-requests-dlq` |
+| `test-requests` | `test-results` | `test-requests-dlq` |
+
+El productor de los pedidos es `snippet-service`; este servicio los consume, hace el trabajo y
+publica el resultado en la cola de salida, que vuelve a consumir `snippet-service`.
+
+Los tres consumidores usan el mismo **consumer group**, `printscript-workers`. Eso hace que, si
+hubiera más de una réplica, cada mensaje lo procese una sola de ellas, y que un mensaje que quedó
+a medias porque se cayó el worker pueda reclamarlo otro. Un mensaje que falla repetidamente
+termina en su DLQ en vez de reintentarse para siempre.
+
+Los workers se pueden apagar con `REDIS_ENABLED=false`, que es lo que hacen los tests.
 
 ## Correrlo
 
@@ -74,7 +98,24 @@ La cátedra las deja para más adelante, y hoy el servicio no las resuelve:
 ./gradlew bootRun
 ```
 
-Levanta en el puerto **8080**. Para ver que está arriba: `GET http://localhost:8080/actuator/health`.
+Levanta en el puerto **8080**. Para ver que está arriba:
+`GET http://localhost:8080/actuator/health`.
+
+Necesita un Redis para los workers. Si no tenés uno a mano, levantalo sin ellos:
+
+```bash
+REDIS_ENABLED=false ./gradlew bootRun
+```
+
+### Variables de entorno
+
+| Variable | Default | Para qué |
+| --- | --- | --- |
+| `REDIS_HOST` | `localhost` | dónde está Redis |
+| `REDIS_PORT` | `6379` | — |
+| `REDIS_ENABLED` | `true` | en `false` no arranca los workers |
+| `NEW_RELIC_LICENSE_KEY` | — | sin esto el agente se apaga solo y loguea un error |
+| `NEW_RELIC_APP_NAME` | — | con qué nombre reporta. En el stack es `printscript-service-<ambiente>` |
 
 ## Checks
 
@@ -103,6 +144,16 @@ queda en el historial de la terminal.
 El `Dockerfile` es multi-stage: la etapa que compila tiene el JDK, el código y el token, y
 se descarta entera. **La imagen final solo lleva el JRE y el jar**, sin el token ni el
 código fuente.
+
+Esa misma etapa de compilación baja el **agente de Java de New Relic** (versión fija y
+verificada con `--checksum`) y copia a la imagen final solo el `.jar` del agente y su
+`newrelic.yml`. El agente se enciende con `-javaagent` en el `ENTRYPOINT`. **Ninguna credencial
+queda en la imagen**: la license key se pasa por variable de entorno al arrancar el contenedor.
+
+La imagen trae un `HEALTHCHECK` contra `/actuator/health/liveness`, que responde si la JVM está
+viva sin mirar Redis. Así una caída de Redis no hace que Swarm reinicie el servicio en bucle por
+un problema que no es suyo. El `start-period` es de 120 segundos, medido: entre la JVM, el agente
+y el contexto de Spring, el arranque toma más de 30 segundos.
 
 ## Publicación de la imagen
 
