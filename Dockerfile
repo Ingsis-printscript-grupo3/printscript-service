@@ -44,9 +44,9 @@ EXPOSE 8080
 # del stack espera a que el contenedor nuevo este healthy antes de bajar el viejo. curl ya viene en la
 # imagen base. El start-period le da tiempo a Spring a arrancar
 HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=3 \
-    CMD curl -fsS http://localhost:8080/actuator/health || exit 1
+    CMD curl -fsS http://localhost:8080/actuator/health/liveness || exit 1
 
 # sin esto la JVM usa solo el 25% de la memoria del contenedor. 60 y no 75: el agente, el
-# metaspace y los stacks viven fuera del heap, dentro del mismo limite de 512M
+# metaspace y los stacks viven fuera del heap, dentro del mismo limite que da el stack
 # -javaagent: el agente entra a la JVM antes que Spring. Su config son las variables NEW_RELIC_*
 ENTRYPOINT ["java", "-javaagent:/app/newrelic/newrelic.jar", "-XX:MaxRAMPercentage=60", "-jar", "/app/app.jar"]

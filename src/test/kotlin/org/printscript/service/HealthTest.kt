@@ -23,4 +23,16 @@ class HealthTest(
                 jsonPath("$.status") { value("UP") }
             }
     }
+
+    // the path the image HEALTHCHECK points at: liveness ignores dependencies, so a Redis
+    // outage does not make Swarm restart a service that is actually fine
+    @Test
+    fun `liveness reports the service is up`() {
+        mockMvc
+            .get("/actuator/health/liveness")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("UP") }
+            }
+    }
 }
