@@ -94,6 +94,14 @@ hubiera más de una réplica, cada mensaje lo procese una sola de ellas, y que u
 a medias porque se cayó el worker pueda reclamarlo otro. Un mensaje que falla repetidamente
 termina en su DLQ en vez de reintentarse para siempre.
 
+**La traza de New Relic cruza la cola** (ADR-015). Cada mensaje lleva, además de `payload`, los
+campos `traceparent`, `tracestate` y `newrelic`, que el agente da al publicar. El worker procesa
+cada mensaje en su propia transacción (`OtherTransaction/RedisStream/<cola>` en APM) y continúa
+con ellos la traza de quien lo publicó. Así, los logs del worker llevan el mismo `trace.id` que el
+pedido HTTP que llegó a `snippet-service`, y cada log de camino feliz incluye `snippetId` (y
+`jobId` o `testId`). Sin el agente, en local o en los tests, esos campos no se escriben y todo
+funciona igual. El código está en `streams/TraceContext.kt`.
+
 Los workers se pueden apagar con `REDIS_ENABLED=false`. En los tests eso lo hace el perfil
 `test`: `application-test.properties` pone `app.redis.enabled=false`, que es la propiedad que
 lee esa variable, y además `management.health.redis.enabled=false`. Hoy solo lo usan
