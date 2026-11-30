@@ -16,12 +16,15 @@ interface StreamProducer {
 class RedisStreamProducer(
     private val redis: StringRedisTemplate,
     private val objectMapper: ObjectMapper,
+    private val traceContext: TraceContext,
 ) : StreamProducer {
+    // los campos de la traza van al lado de payload, no adentro: un consumidor que solo lee payload los ignora
     override fun publish(
         stream: String,
         payload: Any,
     ): RecordId? {
         val json = if (payload is String) payload else objectMapper.writeValueAsString(payload)
-        return redis.opsForStream<String, String>().add(stream, mapOf("payload" to json))
+        val fields = traceContext.outgoingFields() + ("payload" to json)
+        return redis.opsForStream<String, String>().add(stream, fields)
     }
 }

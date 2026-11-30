@@ -38,6 +38,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    // la API del agente de New Relic, para que la traza cruce Redis (ADR-015). Sin el agente, en local y en los
+    // tests, sus metodos no hacen nada. Misma version que el agente de la imagen (NEW_RELIC_AGENT_VERSION)
+    implementation("com.newrelic.agent.java:newrelic-api:9.5.0")
     implementation("org.printscript:runner:1.1.0")
     // el runner no los expone con api, y el servicio arma su propio linter y formatter
     implementation("org.printscript:linter:1.1.0")
