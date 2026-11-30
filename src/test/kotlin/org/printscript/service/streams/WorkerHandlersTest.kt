@@ -152,6 +152,32 @@ class WorkerHandlersTest {
         assertEquals(listOf("10"), testRes.outputs)
     }
 
+    // un test con menos inputs de los que pide el snippet tiene que quedar ERROR, aunque lo impreso
+    // hasta ahi coincida con lo esperado
+    @Test
+    fun `test worker reports ERROR when the snippet runs out of inputs`() {
+        val producer = FakeProducer()
+        val handler = TestWorkerHandler(ExecutionService(), producer, objectMapper, RecordingTraceContext())
+        val msg =
+            TestRequestMessage(
+                userId = "u1",
+                snippetId = UUID.randomUUID(),
+                snippetVersion = Instant.now(),
+                testId = UUID.randomUUID(),
+                language = "printscript",
+                version = "1.1",
+                content = "println(\"hola\");\nlet a: string = readInput(\"Name?\");",
+                inputs = emptyList(),
+                expectedOutputs = listOf("hola"),
+            )
+
+        handler.handle(objectMapper.writeValueAsString(msg))
+
+        val testRes = producer.published.single().second as TestResultMessage
+        assertEquals("ERROR", testRes.status)
+        assertEquals(listOf("hola"), testRes.outputs)
+    }
+
     // ADR-015: con los ids como atributos, en New Relic se pueden buscar las trazas de un snippet o de un job
     @Test
     fun `a worker tags its transaction with the ids of the message it handles`() {

@@ -33,7 +33,11 @@ el linter corre sus reglas predeterminadas y el formatter no aplica ninguna.
 { "valid": false, "errors": [ { "message": "Expected ';'.", "line": 2, "column": 1, "endLine": 2, "endColumn": 8 } ] }
 
 // POST /executions   ->  inputs: ["Juan"]
-{ "outputs": ["Juan"], "errors": [] }
+{ "outputs": ["Juan"], "errors": [], "waitingForInput": false, "inputPrompt": null }
+
+// POST /executions   ->  inputs: [] y el snippet hace readInput("Nombre?")
+{ "outputs": [], "errors": [ { "message": "Missing input for readInput(\"Nombre?\")", "line": 0, "column": 0, "endLine": 0, "endColumn": 0 } ],
+  "waitingForInput": true, "inputPrompt": "Nombre?" }
 
 // POST /lintings
 { "warnings": [ { "message": "Identifier 'my_var' does not match format camel case", "line": 1, "column": 5 } ], "errors": [] }
@@ -45,6 +49,12 @@ el linter corre sus reglas predeterminadas y el formatter no aplica ninguna.
 `errors` son errores del lenguaje: el snippet no lexea, no parsea, no tipa o falla en
 ejecución. Traen `line` y `column`, que es lo que la UI necesita para marcar dónde está el problema.
 Un `0` significa que ese error no tiene una posición en el fuente.
+
+`waitingForInput` en `true` dice que el snippet paró porque se quedó sin inputs, e `inputPrompt`
+es el prompt que estaba pidiendo (puede ser `""`, por eso hay un booleano aparte). La UI pide ese
+input y vuelve a correr el snippet desde cero con todos los inputs juntos. El error de falta de
+input sigue viniendo en `errors`, así quien no conoce estos campos (el worker de tests) lo ve como
+un error y no como un test que pasó o falló.
 
 ### Errores
 
@@ -66,10 +76,11 @@ Lenguaje soportado: `printscript`. Versiones soportadas: `1.0` y `1.1`.
 
 ### Historias pendientes
 
-La cátedra las deja para más adelante, y hoy el servicio no las resuelve:
+- **US9**: `/executions` devuelve los outputs al final, así que un test no muestra el output a
+  medida que se evalúa. El streaming está decidido en ADR-012 (opción C) y pendiente.
 
-- **US9 y US10**: `/executions` recibe todos los inputs juntos y devuelve los outputs al
-  final. No muestra el output a medida que se evalúa ni pide los inputs de a uno.
+La **US10** (ejecución interactiva) se resuelve sin sesión: cuando faltan inputs, `/executions`
+avisa con `waitingForInput` y la UI vuelve a correr todo con un input más (ADR-012, opción B).
 
 (US12 y US15, formatear o lintear todos los snippets de un usuario, ya están resueltas con los
 workers de Redis que se describen abajo.)
