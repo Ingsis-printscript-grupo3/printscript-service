@@ -35,7 +35,7 @@ class ExecutionService {
     ): ExecuteResponse =
         ExecuteResponse(
             outputs = outputs,
-            errors = listOf(ErrorDetail(missingInputMessage(prompt), 0, 0, 0, 0)),
+            errors = listOf(ErrorDetail("Missing input for readInput(\"$prompt\")", 0, 0, 0, 0)),
             waitingForInput = true,
             inputPrompt = prompt,
         )

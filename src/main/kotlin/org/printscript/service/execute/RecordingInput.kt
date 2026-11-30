@@ -18,15 +18,12 @@ class RecordingInput(
     override fun readInput(prompt: String): String {
         if (pending.isEmpty()) {
             missingPrompt = prompt
-            throw MissingInputException(prompt)
+            throw MissingInputException()
         }
         return pending.removeFirst()
     }
 }
 
-class MissingInputException(
-    prompt: String,
-) : NoSuchElementException(missingInputMessage(prompt))
-
-// el mismo texto va en la excepcion y en el ErrorDetail de la respuesta
-fun missingInputMessage(prompt: String): String = "Missing input for readInput(\"$prompt\")"
+// solo existe para cortar la ejecucion: el Engine la atrapa y nadie lee su mensaje, el error de la
+// respuesta lo arma ExecutionService con el prompt anotado
+private class MissingInputException : NoSuchElementException()
