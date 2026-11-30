@@ -1,5 +1,6 @@
 package org.printscript.service.execute
 
+import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
 import org.printscript.service.common.postJson
 import org.springframework.beans.factory.annotation.Autowired
@@ -50,6 +51,32 @@ class ExecuteControllerTest(
                 status { isOk() }
                 jsonPath("$.outputs[0]") { value("before") }
                 jsonPath("$.errors.length()") { value(1) }
+            }
+    }
+
+    @Test
+    fun `running out of inputs answers waitingForInput with the prompt`() {
+        val content = """println(\"before\");\nlet a: string = readInput(\"Name?\");"""
+        mockMvc
+            .postJson("/executions", """{"language":"printscript","version":"1.1","content":"$content"}""")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.outputs[0]") { value("before") }
+                jsonPath("$.waitingForInput") { value(true) }
+                jsonPath("$.inputPrompt") { value("Name?") }
+                jsonPath("$.errors.length()") { value(1) }
+            }
+    }
+
+    // la UI distingue "no espera nada" por el campo presente en null, no por su ausencia
+    @Test
+    fun `a finished run still sends waitingForInput and inputPrompt`() {
+        mockMvc
+            .postJson("/executions", """{"language":"printscript","version":"1.0","content":"println(1);"}""")
+            .andExpect {
+                status { isOk() }
+                content { string(containsString("\"waitingForInput\":false")) }
+                content { string(containsString("\"inputPrompt\":null")) }
             }
     }
 
