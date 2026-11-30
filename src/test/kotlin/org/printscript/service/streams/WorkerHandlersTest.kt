@@ -31,7 +31,7 @@ class WorkerHandlersTest {
     @Test
     fun `lint worker publishes warnings with custom rules`() {
         val producer = FakeProducer()
-        val handler = LintWorkerHandler(LintingService(), producer, objectMapper)
+        val handler = LintWorkerHandler(LintingService(), producer, objectMapper, RecordingTraceContext())
         val msg =
             LintRequestMessage(
                 jobId = UUID.randomUUID(),
@@ -57,7 +57,7 @@ class WorkerHandlersTest {
     @Test
     fun `lint worker with empty rules disables all lint rules`() {
         val producer = FakeProducer()
-        val handler = LintWorkerHandler(LintingService(), producer, objectMapper)
+        val handler = LintWorkerHandler(LintingService(), producer, objectMapper, RecordingTraceContext())
         val msg =
             LintRequestMessage(
                 jobId = UUID.randomUUID(),
@@ -82,7 +82,7 @@ class WorkerHandlersTest {
     @Test
     fun `lint worker without rules runs the default rules`() {
         val producer = FakeProducer()
-        val handler = LintWorkerHandler(LintingService(), producer, objectMapper)
+        val handler = LintWorkerHandler(LintingService(), producer, objectMapper, RecordingTraceContext())
         // un mapa y no un LintRequestMessage: asi el campo rules directamente no viaja
         val payload =
             mapOf(
@@ -103,7 +103,7 @@ class WorkerHandlersTest {
     @Test
     fun `format worker publishes formatted content`() {
         val producer = FakeProducer()
-        val handler = FormatWorkerHandler(FormattingService(), producer, objectMapper)
+        val handler = FormatWorkerHandler(FormattingService(), producer, objectMapper, RecordingTraceContext())
         val msg =
             FormatRequestMessage(
                 jobId = UUID.randomUUID(),
@@ -127,7 +127,7 @@ class WorkerHandlersTest {
     @Test
     fun `test worker evaluates outputs and reports PASSED or FAILED`() {
         val producer = FakeProducer()
-        val handler = TestWorkerHandler(ExecutionService(), producer, objectMapper)
+        val handler = TestWorkerHandler(ExecutionService(), producer, objectMapper, RecordingTraceContext())
         val snippetId = UUID.randomUUID()
         val testId = UUID.randomUUID()
 
@@ -150,5 +150,30 @@ class WorkerHandlersTest {
         val testRes = result as TestResultMessage
         assertEquals("PASSED", testRes.status)
         assertEquals(listOf("10"), testRes.outputs)
+    }
+
+    // ADR-015: con los ids como atributos, en New Relic se pueden buscar las trazas de un snippet o de un job
+    @Test
+    fun `a worker tags its transaction with the ids of the message it handles`() {
+        val tracing = RecordingTraceContext()
+        val handler = FormatWorkerHandler(FormattingService(), FakeProducer(), objectMapper, tracing)
+        val snippetId = UUID.randomUUID()
+        val jobId = UUID.randomUUID()
+        val msg =
+            FormatRequestMessage(
+                jobId = jobId,
+                userId = "u1",
+                snippetId = snippetId,
+                snippetVersion = Instant.now(),
+                language = "printscript",
+                version = "1.0",
+                content = "let x:number=5;",
+            )
+
+        handler.handle(objectMapper.writeValueAsString(msg))
+
+        val attributes = tracing.attributes.single()
+        assertEquals(snippetId, attributes["snippetId"])
+        assertEquals(jobId, attributes["jobId"])
     }
 }
