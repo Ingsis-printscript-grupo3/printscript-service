@@ -8,9 +8,7 @@ import com.newrelic.api.agent.TransportType
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-// Lo que los streams necesitan del agente de New Relic para que una traza cruce Redis (ADR-015).
-// Redis no tiene headers como HTTP: el mensaje es un mapa de campos, y la traza viaja en campos propios
-// (traceparent, tracestate, newrelic) al lado de payload. El JSON de payload no cambia.
+// Propagacion de trazas New Relic via campos propios del mensaje Redis junto a payload (ADR-015).
 interface TraceContext {
     // los campos que identifican la traza actual, para escribirlos en el mensaje. Vacio si no hay traza
     fun outgoingFields(): Map<String, String>
@@ -29,8 +27,7 @@ interface TraceContext {
     fun addAttributes(attributes: Map<String, Any?>)
 }
 
-// Sin el agente (en local y en los tests) los metodos de la API no hacen nada: no hay campos que escribir,
-// el bloque corre igual y el mensaje sale como siempre. Por eso no hace falta preguntar si el agente esta
+// Sin el agente de New Relic (local/tests), la API es no-op y el flujo sigue normal sin chequeos extra.
 @Component
 class NewRelicTraceContext : TraceContext {
     override fun outgoingFields(): Map<String, String> {
@@ -39,9 +36,7 @@ class NewRelicTraceContext : TraceContext {
         return headers.mapCopy.mapValues { (_, values) -> values.first() }
     }
 
-    // dispatcher = true: el agente abre una transaccion al entrar, aunque este hilo no venga de un pedido HTTP.
-    // Una por mensaje y no por poll: el poll corre cuatro veces por segundo aunque no haya nada.
-    // No puede ser inline: el agente instrumenta este metodo, y un inline se copia en quien lo llama
+    // dispatcher = true inicia transaccion por mensaje fuera de HTTP; no puede ser inline para instrumentarlo.
     @Trace(dispatcher = true)
     override fun <T> inMessageTransaction(
         stream: String,
@@ -66,8 +61,7 @@ class NewRelicTraceContext : TraceContext {
     }
 }
 
-// los ids de negocio de un mensaje, como atributos de la transaccion: permiten buscar en New Relic las trazas de
-// un snippet. Los que no tiene el mensaje (null) no se agregan
+// Adjunta los IDs no nulos del mensaje como atributos de la transaccion para buscar trazas en New Relic.
 fun TraceContext.addMessageIds(
     snippetId: UUID? = null,
     jobId: UUID? = null,

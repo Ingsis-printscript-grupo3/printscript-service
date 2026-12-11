@@ -5,8 +5,7 @@ import printscript.runner.ExecutionResult
 import printscript.runner.FormatResult
 import printscript.runner.LintResult
 
-// lo comparten los cuatro endpoints: una posicion de PrintScript es (linea, columna),
-// y un error tiene dos, donde empieza y donde termina
+// Formato de error compartido por los cuatro endpoints con rango de posiciones (inicio y fin).
 data class ErrorDetail(
     val message: String,
     val line: Int,

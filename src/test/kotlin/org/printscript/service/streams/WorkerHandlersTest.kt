@@ -77,8 +77,7 @@ class WorkerHandlersTest {
         assertTrue(lintRes.errors.isEmpty())
     }
 
-    // un mensaje sin el campo rules no puede apagar el linteo sin avisar: corren las predeterminadas,
-    // como en POST /lintings
+    // Al omitir rules deben aplicarse las reglas predeterminadas, igual que en POST /lintings.
     @Test
     fun `lint worker without rules runs the default rules`() {
         val producer = FakeProducer()
@@ -152,8 +151,7 @@ class WorkerHandlersTest {
         assertEquals(listOf("10"), testRes.outputs)
     }
 
-    // un test con menos inputs de los que pide el snippet tiene que quedar ERROR, aunque lo impreso
-    // hasta ahi coincida con lo esperado
+    // Si faltan inputs el test debe quedar ERROR aunque lo impreso hasta ahi coincida.
     @Test
     fun `test worker reports ERROR when the snippet runs out of inputs`() {
         val producer = FakeProducer()
