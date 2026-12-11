@@ -2,11 +2,7 @@ package org.printscript.service.streams
 
 import java.util.concurrent.CopyOnWriteArrayList
 
-// Un spy (Meszaros) del agente de New Relic: el agente no es nuestro, asi que se dobla; Redis no se dobla, va
-// de verdad. Da campos de traza fijos al publicar y anota en que transaccion
-// paso cada cosa. El agente de verdad solo existe en la imagen de Docker.
-//
-// Igual en snippet-service y en printscript-service, salvo el package. Si se cambia uno, cambiar el otro.
+// Spy del agente de New Relic (que solo existe en Docker); mantener sincronizado con snippet-service.
 class RecordingTraceContext(
     private val outgoing: Map<String, String> = emptyMap(),
 ) : TraceContext {

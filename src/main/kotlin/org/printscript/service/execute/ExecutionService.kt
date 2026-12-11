@@ -14,8 +14,7 @@ class ExecutionService {
     fun execute(request: ExecuteRequest): ExecuteResponse {
         val version = resolveVersion(request.language, request.version)
         val output = CollectingOutput()
-        // un Engine y un input nuevos por request: la cola de inputs se vacia al usarse y es de ESTA ejecucion.
-        // Compartir la instancia mezclaria los inputs de un usuario con los de otro.
+        // Engine e input nuevos por request porque la cola de inputs es stateful y propia de cada ejecucion.
         val input = RecordingInput(request.inputs)
         val engine = Engine(output, input, MapEnvProvider())
         val result = engine.execute(request.content, version)

@@ -2,9 +2,7 @@ package org.printscript.service.execute
 
 import org.printscript.service.common.ErrorDetail
 
-// POST /executions. Los inputs vienen TODOS de antemano y en orden (US#8).
-// No hay campo env a proposito: el servicio corre siempre con un env vacio, asi un snippet
-// no puede leerse las variables de entorno del contenedor.
+// POST /executions: recibe todos los inputs en orden; no expone env por seguridad (siempre vacio).
 
 data class ExecuteRequest(
     val language: String,
@@ -13,9 +11,7 @@ data class ExecuteRequest(
     val inputs: List<String> = emptyList(),
 )
 
-// outputs trae lo que alcanzo a imprimirse, aunque despues haya fallado.
-// waitingForInput dice si paro porque se quedo sin inputs, e inputPrompt cual estaba pidiendo: la UI
-// lo pide y vuelve a correr todo con un input mas. Hace falta el booleano porque el prompt puede ser "".
+// outputs conserva lo impreso antes de fallar; waitingForInput indica falta de input (inputPrompt puede ser "").
 data class ExecuteResponse(
     val outputs: List<String>,
     val errors: List<ErrorDetail>,

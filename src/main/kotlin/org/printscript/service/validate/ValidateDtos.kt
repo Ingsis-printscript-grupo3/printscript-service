@@ -10,8 +10,7 @@ data class ValidateRequest(
     val content: String,
 )
 
-// errors es una lista aunque hoy traiga un solo elemento: el Engine corta en el primer error.
-// Dejarla como lista permite devolver varios mas adelante sin romperle el contrato a nadie.
+// Se mantiene como lista para soportar multiples errores a futuro sin romper el contrato (hoy corta en el primero).
 data class ValidateResponse(
     val valid: Boolean,
     val errors: List<ErrorDetail>,

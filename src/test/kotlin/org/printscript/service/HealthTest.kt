@@ -24,8 +24,7 @@ class HealthTest(
             }
     }
 
-    // the path the image HEALTHCHECK points at: liveness ignores dependencies, so a Redis
-    // outage does not make Swarm restart a service that is actually fine
+    // Endpoint used by HEALTHCHECK: liveness ignores dependencies so a Redis outage does not trigger restarts.
     @Test
     fun `liveness reports the service is up`() {
         mockMvc

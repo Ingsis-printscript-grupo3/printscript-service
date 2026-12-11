@@ -67,8 +67,7 @@ class RedisStreamRunner(
             runCatching { pollHandler(handler) }
                 .onFailure {
                     log.warn("Error polling stream {}: {}", handler.stream, it.rootCauseMessage())
-                    // NOGROUP: Redis no tiene el stream o el grupo, porque se reinicio sin datos o porque no
-                    // estaba listo cuando arranco este servicio. Se recrea y el proximo poll sigue solo
+                    // NOGROUP (reinicio sin datos o stream inexistente): recrea el grupo para el proximo poll.
                     if (it.mentions("NOGROUP")) ensureGroup(handler.stream, handler.group)
                 }
         }
@@ -86,8 +85,7 @@ class RedisStreamRunner(
         reclaimPending(handler)
     }
 
-    // cada mensaje, nuevo o reclamado, se procesa en su propia transaccion de New Relic, que continua la traza de
-    // quien lo publico: los logs de adentro (los del handler tambien) llevan el trace.id del pedido original
+    // Procesa cada mensaje en su propia transaccion de New Relic continuando la traza del publicador.
     @Suppress("TooGenericExceptionCaught")
     private fun processRecord(
         handler: StreamHandler,
@@ -144,8 +142,7 @@ class RedisStreamRunner(
         val records = ops.range(handler.stream, Range.closed(msg.idAsString, msg.idAsString)) ?: emptyList()
         val original = records.firstOrNull()
         if (original != null) {
-            // se copian todos los campos, no solo payload: con los de la traza, el que lea la DLQ sigue en la
-            // traza del pedido original. No pasa por el productor, que escribiria la traza de este hilo
+            // Copia todos los campos directo a la DLQ para preservar la traza original (sin usar StreamProducer).
             ops.add(handler.dlqStream!!, original.value)
         } else {
             // el recorte de los streams (ADR-011) lo borro mientras estaba pendiente: no queda nada que copiar

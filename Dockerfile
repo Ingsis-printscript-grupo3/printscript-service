@@ -2,8 +2,7 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app
 
-# el agente de New Relic. La version esta fija y el checksum va con esa version: si el zip
-# cambiara, el build falla en vez de meter algo distinto en la imagen
+# Version fija y checksum del agente New Relic para fallar si el zip cambia.
 ARG NEW_RELIC_AGENT_VERSION=9.5.0
 ADD --checksum=sha256:5f32e34216b5f23b41973d098e61ae49ee4a05dd79394c0235b26e9203b57317 https://download.newrelic.com/newrelic/java-agent/newrelic-agent/${NEW_RELIC_AGENT_VERSION}/newrelic-java.zip /tmp/newrelic.zip
 # jar xf: ya viene con el JDK, evita instalar unzip
@@ -40,14 +39,9 @@ ENV NEW_RELIC_LOG_FILE_NAME=STDOUT
 
 EXPOSE 8080
 
-# Docker (y despues Swarm) sabe si el servicio esta sano, no solo si el proceso corre: el update_config
-# del stack espera a que el contenedor nuevo este healthy antes de bajar el viejo. curl ya viene en la
-# imagen base. 120s de start-period: medido en la VM de dev, desde que arranca el contenedor hasta
-# que Tomcat responde pasan ~32s. Con 40s Swarm lo mataba antes de que terminara de arrancar
+# Healthcheck para Swarm (update_config); 120s de start-period porque Tomcat tarda ~32s en responder (40s lo mataba).
 HEALTHCHECK --interval=10s --timeout=3s --start-period=120s --retries=3 \
     CMD curl -fsS http://localhost:8080/actuator/health/liveness || exit 1
 
-# sin esto la JVM usa solo el 25% de la memoria del contenedor. 60 y no 75: el agente, el
-# metaspace y los stacks viven fuera del heap, dentro del mismo limite que da el stack
-# -javaagent: el agente entra a la JVM antes que Spring. Su config son las variables NEW_RELIC_*
+# MaxRAMPercentage=60 (default 25%) deja margen al agente y metaspace; -javaagent carga New Relic via NEW_RELIC_*.
 ENTRYPOINT ["java", "-javaagent:/app/newrelic/newrelic.jar", "-XX:MaxRAMPercentage=60", "-jar", "/app/app.jar"]

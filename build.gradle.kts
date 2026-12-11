@@ -38,8 +38,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
-    // la API del agente de New Relic, para que la traza cruce Redis (ADR-015). Sin el agente, en local y en los
-    // tests, sus metodos no hacen nada. Misma version que el agente de la imagen (NEW_RELIC_AGENT_VERSION)
+    // API de New Relic para trazas en Redis (ADR-015); no-op sin agente, igual version que NEW_RELIC_AGENT_VERSION.
     implementation("com.newrelic.agent.java:newrelic-api:9.5.0")
     implementation("org.printscript:runner:1.1.0")
     // el runner no los expone con api, y el servicio arma su propio linter y formatter
@@ -47,8 +46,7 @@ dependencies {
     implementation("org.printscript:formatter:1.1.0")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-    // los tests de RedisStreamRunner corren contra un Redis de verdad en un contenedor: ack, reclamo, DLQ y
-    // NOGROUP son comportamiento de Redis, y un fake solo probaria lo que el fake cree que hace Redis
+    // Tests de RedisStreamRunner contra Redis real en contenedor (ack, reclamo, DLQ y NOGROUP no son fiables en fake).
     testImplementation("org.testcontainers:testcontainers")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -61,9 +59,7 @@ kotlin {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    // el perfil test apaga el worker de Redis en todos los tests (P2 de la auditoria de calidad): sin esto, las clases
-    // sin @ActiveProfiles("test") arrancaban un consumidor contra localhost:6379, y con el compose levantado le
-    // robaban mensajes. El runner tiene su propio test contra un Redis en contenedor
+    // El perfil test desactiva el worker de Redis para no consumir de localhost:6379; el runner tiene su test aislado.
     systemProperty("spring.profiles.active", "test")
 }
 
@@ -79,9 +75,7 @@ tasks.jacocoTestReport {
     }
 }
 
-// check falla si las lineas, los metodos o las ramas cubiertas bajan del 80%. Lineas y metodos son los que pide
-// la catedra; ramas, porque es el contador que dice si se probaron los dos caminos de cada if. Van como limites
-// separados: un solo numero (el default mide instrucciones) podria tapar a uno por debajo
+// Umbrales separados del 80% en lineas, metodos y ramas (un limite unico podria ocultar ramas sin probar).
 tasks.jacocoTestCoverageVerification {
     dependsOn(tasks.test)
     violationRules {
