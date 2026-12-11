@@ -3,8 +3,7 @@ package org.printscript.service.lint
 import org.printscript.service.common.ErrorDetail
 import tools.jackson.databind.node.ObjectNode
 
-// POST /lintings. rules usa las mismas claves que el config de PrintScript
-// si no viene, corren las reglas predeterminadas
+// POST /lintings: rules sigue el config de PrintScript; si se omite, usa las reglas predeterminadas.
 data class LintRequest(
     val language: String,
     val version: String,

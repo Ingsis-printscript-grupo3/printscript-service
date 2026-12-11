@@ -24,14 +24,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-// El runner contra un Redis de verdad, en un contenedor. El ack, el reclamo de pendientes, la DLQ y el NOGROUP
-// son comportamiento de Redis: con un fake se probaria lo que el fake cree que hace Redis. Necesita Docker.
-//
-// El runner no corre solo: el poll automatico arranca recien a la hora, y cada test llama a pollAll() cuando
-// quiere. Asi no hay sleeps ni carreras. La excepcion es el test del scheduler, que espera con un timeout.
-//
-// El runner es el mismo codigo en snippet-service y en printscript-service, y este test tambien: los dos archivos
-// solo difieren en el package. Si se cambia uno, cambiar el otro.
+// Tests de integracion contra Redis real (Docker) usando pollAll() manual para evitar sleeps y carreras.
+// Codigo compartido con snippet-service (solo cambia el package); mantener ambos archivos sincronizados.
 class RedisStreamRunnerTest {
     private val runners = mutableListOf<RedisStreamRunner>()
 
@@ -158,8 +152,7 @@ class RedisStreamRunnerTest {
         assertEquals(listOf("queued"), handler.handled)
     }
 
-    // el caso de un Redis que se reinicia sin datos: el stream y el grupo desaparecen, y el poll siguiente
-    // recibe NOGROUP
+    // Simula un reinicio de Redis sin datos donde desaparecen stream y grupo (error NOGROUP).
     @Test
     fun `when redis loses the stream the group is created again and consuming goes on`() {
         val handler = RecordingHandler()
@@ -186,8 +179,7 @@ class RedisStreamRunnerTest {
         assertTrue(dlqPayloads().isEmpty())
     }
 
-    // el camino a la DLQ no pasa por XCLAIM, que es el que respeta min-idle en el reintento: sin esperar, un mensaje
-    // que otro worker todavia esta procesando en su ultima entrega se iria a la DLQ
+    // El paso a DLQ debe respetar min-idle para no descartar un mensaje aun en proceso en su ultimo intento.
     @Test
     fun `a message on its last delivery waits until idle before going to the dlq`() {
         val handler = RecordingHandler(failuresBeforeSuccess = mapOf("broken" to Int.MAX_VALUE))
@@ -200,8 +192,7 @@ class RedisStreamRunnerTest {
         assertEquals(1, pendingCount())
     }
 
-    // el recorte de los streams puede borrar un mensaje que todavia estaba pendiente: cuando le toca la DLQ no hay
-    // nada que copiar, pero igual tiene que salir de pendientes para no reclamarse para siempre
+    // Si el recorte borro un mensaje pendiente antes de ir a DLQ, debe confirmarse para no quedar bloqueado.
     @Test
     fun `a message trimmed from the stream before reaching the dlq is dropped`() {
         val handler = RecordingHandler()
@@ -359,8 +350,7 @@ class RedisStreamRunnerTest {
         check(done()) { "the expected state was not reached after $MAX_POLLS polls" }
     }
 
-    // otro consumidor del grupo lee el mensaje y nunca lo confirma, como un worker que se cayo a mitad de camino.
-    // Cada entrega extra es un XCLAIM, que es lo que suma al contador de entregas de Redis
+    // Simula un worker caido leyendo sin confirmar y sumando entregas adicionales via XCLAIM.
     private fun deliverToCrashedWorker(
         id: RecordId,
         times: Int,

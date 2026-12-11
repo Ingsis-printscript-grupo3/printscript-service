@@ -14,9 +14,7 @@ permissions:
   # para bajar org.printscript:runner y para subir la imagen
   packages: write
 
-# los runs de una misma rama corren de a uno: si se mergean dos PRs seguidos, el deploy del
-# commit viejo no termina en paralelo con el del nuevo y lo pisa. Un run que todavia espera
-# se cancela cuando llega uno mas nuevo, que ya trae sus cambios
+# Serializa deploys por rama para evitar que un commit viejo pise al nuevo en paralelo.
 concurrency:
   group: cd-${{ github.ref_name }}
   cancel-in-progress: false
@@ -58,14 +56,11 @@ jobs:
           # la provenance guardaria los build-args, token incluido, junto a la imagen
           provenance: false
 
-  # deploya este servicio, y solo este, en la VM del ambiente de la rama: un merge a dev va a la VM de
-  # dev y uno a prod, a la de prod. El resto del stack no se toca
+  # Actualiza solo este servicio en la VM correspondiente a la rama (dev o prod) sin tocar el resto del stack.
   deploy:
     needs: publish
     runs-on: ubuntu-latest
-    # el environment se llama igual que la rama. Hoy no restringe nada: los secrets de las dos VMs son
-    # de la organizacion y cualquier rama los puede leer. Esta para que los de prod puedan pasar a un
-    # environment prod que solo acepte la rama prod sin tocar este archivo (ADR-018 de infra, "Pendiente")
+    # Environment por rama; deja preparado el paso a secrets restringidos por rama en prod sin tocar el workflow (ADR-018).
     environment: ${{ github.ref_name }}
     # no usa el token de GitHub: solo entra por SSH a la VM
     permissions: {}
@@ -73,10 +68,7 @@ jobs:
       - name: Actualizar este servicio en el Swarm
         env:
           SERVICE: snippet-searcher_printscript-service
-          # el tag de la rama y el digest de esta build, juntos. El digest fija la imagen exacta de este
-          # commit. Y el string queda igual al que arma el docker stack deploy de infra al resolver
-          # :<rama>, asi que ese deploy no ve nada distinto y no reinicia el servicio. Con :<sha> los
-          # strings no coinciden, y el siguiente deploy de infra lo reiniciaria aunque la imagen sea la misma
+          # Tag :<rama>@<digest>: fija la imagen exacta del commit y coincide con lo que resuelve docker stack deploy.
           IMAGE_REF: ${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}
           DEV_HOST: ${{ secrets.VM_DEV_HOST }}
           DEV_USER: ${{ secrets.VM_USER }}
@@ -111,8 +103,7 @@ jobs:
 
           vm "docker service update --image $IMAGE_REF $SERVICE"
 
-          # docker service update sale con 0 aunque Swarm haya vuelto a la imagen anterior (la nueva no
-          # paso el healthcheck y hubo rollback). Por eso se mira que imagen quedo
+          # docker service update devuelve 0 incluso tras rollback de Swarm; verificamos la imagen final.
           imagen=$(vm "docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' $SERVICE")
           if [ "$imagen" != "$IMAGE_REF" ]; then
             estado=$(vm "docker service inspect --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}' $SERVICE")

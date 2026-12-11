@@ -26,16 +26,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # check corre ktlint, detekt, los tests y la verificacion de coverage (JaCoCo, 80%).
-      # No hay gradle.properties, asi que build.gradle.kts cae a estas variables para bajar la libreria
+      # Ejecuta ktlint, detekt, tests y JaCoCo (80%); las credenciales permiten descargar dependencias de GitHub Packages.
       - name: Run checks
         run: ./gradlew check
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # el reporte de coverage y el de tests quedan para bajar desde la pagina del run, aunque check falle:
-      # si el umbral no se cumple, se ve que bajo sin reproducirlo en local
+      # Sube los reportes de tests y coverage aunque falle check para diagnosticar sin reproducir en local.
       - name: Upload test and coverage reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -11,8 +11,7 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
 
-// Cada worker corre dentro de la transaccion que abre el runner por mensaje (ADR-015): deja los ids del mensaje
-// como atributos y un log con el resultado, los dos con el trace.id del pedido que llego a snippet-service
+// Workers dentro de la transaccion del runner (ADR-015): adjuntan IDs del mensaje y loguean con su trace.id.
 
 @Component
 class LintWorkerHandler(
